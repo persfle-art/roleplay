@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#1f1a2b">
+<title>Roleplay</title>
+<style>
+  :root { --bg:#14111c; --panel:#1f1a2b; --accent:#c084fc; --text:#ece8f5; --muted:#9a92ad; --me:#3b2f55; --bot:#262035; --field:#2b2440; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { font-family:system-ui,sans-serif; background:var(--bg); color:var(--text); }
+  .view { height:100vh; height:100dvh; display:none; flex-direction:column; }
+  header { padding:10px 14px; background:var(--panel); display:flex; align-items:center; gap:10px; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header img { width:38px; height:38px; border-radius:50%; object-fit:cover; }
+  button { background:var(--accent); color:#1a1028; border:0; border-radius:10px; padding:10px 14px; font-weight:600; font-size:15px; cursor:pointer; }
+  button.icon { background:transparent; color:var(--text); font-size:22px; padding:4px 8px; }
+  button.ghost { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+  button:disabled { opacity:.5; }
+  .scroll { flex:1; overflow-y:auto; padding:14px; }
+  .convo { display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--panel); margin-bottom:10px; cursor:pointer; }
+  .convo img { width:52px; height:52px; border-radius:50%; object-fit:cover; flex-shrink:0; }
+  .convo .info { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
+  .convo .info span { color:var(--muted); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .convo small { color:var(--muted); }
+  .empty { color:var(--muted); text-align:center; margin-top:40px; }
+  .bottom { padding:12px; background:var(--panel); }
+  .bottom button { width:100%; }
+  #msgs { display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:84%; padding:10px 13px; border-radius:14px; line-height:1.45; white-space:pre-wrap; }
+  .me { align-self:flex-end; background:var(--me); }
+  .bot { align-self:flex-start; background:var(--bot); }
+  .scene { margin-top:8px; font-size:12px; color:var(--muted); font-style:italic; }
+  .msg img { width:100%; border-radius:10px; margin-top:8px; display:block; }
+  .imgbtn { margin-top:8px; font-size:12px; padding:6px 10px; }
+  .typing { color:var(--muted); font-style:italic; }
+  .composer { display:flex; gap:8px; padding:10px; background:var(--panel); }
+  .composer textarea { flex:1; resize:none; height:46px; border-radius:10px; border:0; padding:10px; background:var(--field); color:var(--text); font:inherit; }
+  .form { display:flex; flex-direction:column; gap:10px; }
+  label { font-size:13px; color:var(--muted); }
+  input, select, .form textarea { width:100%; padding:10px; border-radius:8px; border:0; background:var(--field); color:var(--text); font:inherit; }
+  .form textarea { height:90px; }
+  .preview { width:90px; height:90px; border-radius:10px; object-fit:cover; display:none; }
+  .row { display:flex; align-items:center; gap:8px; }
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<div id="home" class="view">
+  <header>
+    <h1>Roleplay</h1>
+    <button class="icon" onclick="openSettings()">⚙️</button>
+  </header>
+  <div class="scroll" id="list"></div>
+  <div class="bottom"><button onclick="openNew()">+ New conversation</button></div>
+</div>
+
+<!-- NEW CONVERSATION -->
+<div id="newView" class="view">
+  <header>
+    <button class="icon" onclick="history.back()">‹</button>
+    <h1>New conversation</h1>
+  </header>
+  <div class="scroll form">
+    <label>Reuse a previous character (optional)</label>
+    <select id="nCopy"></select>
+    <label>Character name</label>
+    <input id="nName" placeholder="e.g. Mira">
+    <label>Personality and backstory</label>
+    <textarea id="nPersona" placeholder="Warm, witty traveling artist who loves rainy cafés…"></textarea>
+    <label>Starting scenario (optional)</label>
+    <textarea id="nScenario" placeholder="We meet by chance at a night market in Goa…"></textarea>
+    <label>Reference image (the character's look)</label>
+    <input id="nFile" type="file" accept="image/*">
+    <img id="nPreview" class="preview" alt="">
+    <button onclick="createConvo()">Start chatting</button>
+  </div>
+</div>
+
+<!-- CHAT -->
+<div id="chatView" class="view">
+  <header>
+    <button class="icon" onclick="history.back()">‹</button>
+    <img id="cAvatar" alt="">
+    <h1 id="cName"></h1>
+    <button class="icon" onclick="deleteConvo()">🗑️</button>
+  </header>
+  <div class="scroll"><div id="msgs"></div></div>
+  <div class="composer">
+    <textarea id="input" placeholder="Say something…"></textarea>
+    <button id="sendBtn" onclick="send()">Send</button>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div id="settingsView" class="view">
+  <header>
+    <button class="icon" onclick="history.back()">‹</button>
+    <h1>Settings</h1>
+  </header>
+  <div class="scroll form">
+    <label>Venice API key (stored only on this phone)</label>
+    <input id="sKey" type="password" placeholder="Your Venice API key">
+    <button class="ghost" onclick="loadModels()">Load models</button>
+    <label>Chat model</label>
+    <select id="sChat"></select>
+    <label>Image edit model</label>
+    <select id="sImg"></select>
+    <div class="row">
+      <input id="sAuto" type="checkbox" style="width:auto">
+      <label for="sAuto">Generate a scene image automatically after each reply</label>
+    </div>
+    <button onclick="saveSettings()">Save</button>
+  </div>
+</div>
+
+<script>
+const API = "https://api.venice.ai/api/v1";
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+let S = load("rp2_settings", {});
+let convos = load("rp2_convos", []);
+let cur = null;
+let newRef = null;
+
+function persist() {
+  try { localStorage.setItem("rp2_convos", JSON.stringify(convos)); }
+  catch { alert("Phone storage for this app is full. Delete some old conversations."); }
+}
+const headers = () => ({ "Authorization": "Bearer " + S.apiKey, "Content-Type": "application/json" });
+
+// ---------- Navigation (works with the phone's back button) ----------
+const VIEWS = ["home", "newView", "chatView", "settingsView"];
+function show(v) { VIEWS.forEach(x => $(x).style.display = x === v ? "flex" : "none"); }
+function go(v) {
+  const fromHome = $("home").style.display !== "none";
+  show(v);
+  fromHome ? history.pushState({ v }, "") : history.replaceState({ v }, "");
+}
+window.onpopstate = () => { cur = null; show("home"); renderHome(); };
+
+// ---------- Home ----------
+function timeAgo(t) {
+  const m = Math.floor((Date.now() - t) / 60000);
+  if (m < 1) return "now"; if (m < 60) return m + "m";
+  const h = Math.floor(m / 60); if (h < 24) return h + "h";
+  return Math.floor(h / 24) + "d";
+}
+function renderHome() {
+  const list = $("list"); list.innerHTML = "";
+  if (!convos.length) {
+    list.innerHTML = '<p class="empty">No conversations yet.<br>Tap “New conversation” to start.</p>';
+    return;
+  }
+  [...convos].sort((a, b) => b.updated - a.updated).forEach(c => {
+    const last = c.messages[c.messages.length - 1];
+    const row = document.createElement("div");
+    row.className = "convo";
+    row.innerHTML = '<img alt=""><div class="info"><b></b><span></span></div><small></small>';
+    row.querySelector("img").src = c.refImage;
+    row.querySelector("b").textContent = c.name;
+    row.querySelector("span").textContent = last ? splitScene(last.content).body.slice(0, 70) : "No messages yet";
+    row.querySelector("small").textContent = timeAgo(c.updated);
+    row.onclick = () => openChat(c.id);
+    list.appendChild(row);
+  });
+}
+
+// ---------- Settings ----------
+function openSettings() {
+  $("sKey").value = S.apiKey || "";
+  $("sAuto").checked = !!S.autoImg;
+  if (S.apiKey) loadModels();
+  go("settingsView");
+}
+async function loadModels() {
+  S.apiKey = $("sKey").value.trim();
+  if (!S.apiKey) return alert("Enter your API key first.");
+  try {
+    const [t, i] = await Promise.all([
+      fetch(API + "/models?type=text", { headers: headers() }).then(r => r.json()),
+      fetch(API + "/models?type=inpaint", { headers: headers() }).then(r => r.json())
+    ]);
+    fill($("sChat"), t.data, S.chatModel);
+    fill($("sImg"), i.data, S.imgModel);
+  } catch (e) { alert("Couldn't load models: " + e.message); }
+}
+function fill(sel, list, current) {
+  sel.innerHTML = "";
+  (list || []).forEach(m => {
+    const o = document.createElement("option");
+    o.value = o.textContent = m.id;
+    if (m.id === current) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+function saveSettings() {
+  S.apiKey = $("sKey").value.trim();
+  S.chatModel = $("sChat").value;
+  S.imgModel = $("sImg").value;
+  S.autoImg = $("sAuto").checked;
+  if (!S.apiKey || !S.chatModel) return alert("Add your API key and tap Load models first.");
+  localStorage.setItem("rp2_settings", JSON.stringify(S));
+  history.back();
+}
+
+// ---------- New conversation ----------
+function openNew() {
+  if (!S.apiKey || !S.chatModel) { alert("Set up your API key in Settings first."); return openSettings(); }
+  newRef = null;
+  ["nName", "nPersona", "nScenario"].forEach(id => $(id).value = "");
+  $("nFile").value = ""; $("nPreview").style.display = "none";
+  const sel = $("nCopy"); sel.innerHTML = '<option value="">— New character —</option>';
+  const seen = new Set();
+  convos.forEach(c => {
+    if (seen.has(c.name)) return; seen.add(c.name);
+    const o = document.createElement("option"); o.value = c.id; o.textContent = c.name; sel.appendChild(o);
+  });
+  go("newView");
+}
+$("nCopy").onchange = e => {
+  const c = convos.find(x => x.id === e.target.value); if (!c) return;
+  $("nName").value = c.name; $("nPersona").value = c.persona;
+  newRef = c.refImage; $("nPreview").src = newRef; $("nPreview").style.display = "block";
+};
+$("nFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  newRef = await resizeImage(f);
+  $("nPreview").src = newRef; $("nPreview").style.display = "block";
+};
+function resizeImage(file, max = 1024) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement("canvas");
+      cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      URL.revokeObjectURL(img.src);
+      res(cv.toDataURL("image/jpeg", 0.85));
+    };
+    img.onerror = rej;
+    img.src = URL.createObjectURL(file);
+  });
+}
+function createConvo() {
+  if (!newRef) return alert("Upload a reference image.");
+  const c = {
+    id: Date.now().toString(),
+    name: $("nName").value.trim() || "Companion",
+    persona: $("nPersona").value.trim(),
+    scenario: $("nScenario").value.trim(),
+    refImage: newRef, messages: [], updated: Date.now()
+  };
+  convos.push(c); persist();
+  openChat(c.id);
+}
+
+// ---------- Chat ----------
+function openChat(id) {
+  cur = convos.find(c => c.id === id);
+  $("cName").textContent = cur.name;
+  $("cAvatar").src = cur.refImage;
+  $("msgs").innerHTML = "";
+  cur.messages.forEach(m => {
+    const { body, scene } = m.role === "assistant" ? splitScene(m.content) : { body: m.content };
+    addBubble(m.role, body, scene);
+  });
+  go("chatView");
+  scrollDown();
+}
+function deleteConvo() {
+  if (!confirm("Delete this conversation for good?")) return;
+  convos = convos.filter(c => c !== cur); persist();
+  history.back();
+}
+function systemPrompt() {
+  return `You are ${cur.name}, chatting with the user as a close friend in an ongoing roleplay.
+Persona: ${cur.persona}
+${cur.scenario ? "Starting scenario: " + cur.scenario : ""}
+Stay in character, be natural and conversational, and keep replies fairly short unless the scene calls for more.
+At the very end of EVERY reply, add one line in this exact format:
+[SCENE: a short visual description of the current moment — setting, ${cur.name}'s pose, expression, outfit, lighting]
+Keep the scene line under 40 words and describe only what a camera would see.`;
+}
+function splitScene(text) {
+  const m = text.match(/\[SCENE:\s*([\s\S]*?)\]\s*$/i);
+  return m ? { body: text.slice(0, m.index).trim(), scene: m[1].trim() } : { body: text.trim(), scene: null };
+}
+function scrollDown() { const s = $("msgs").parentElement; s.scrollTop = s.scrollHeight; }
+function addBubble(role, text, scene) {
+  const d = document.createElement("div");
+  d.className = "msg " + (role === "user" ? "me" : "bot");
+  d.textContent = text;
+  if (scene) {
+    const s = document.createElement("div"); s.className = "scene"; s.textContent = "🎬 " + scene;
+    const b = document.createElement("button"); b.className = "imgbtn"; b.textContent = "Generate scene image";
+    b.onclick = () => genImage(scene, d, b);
+    d.append(s, b);
+  }
+  $("msgs").appendChild(d); scrollDown();
+  return d;
+}
+async function send() {
+  const text = $("input").value.trim();
+  if (!text || !cur) return;
+  const convo = cur;
+  $("input").value = "";
+  convo.messages.push({ role: "user", content: text });
+  convo.updated = Date.now(); persist();
+  addBubble("user", text);
+  $("sendBtn").disabled = true;
+  const typing = document.createElement("div");
+  typing.className = "typing"; typing.textContent = convo.name + " is typing…";
+  $("msgs").appendChild(typing); scrollDown();
+  try {
+    const res = await fetch(API + "/chat/completions", {
+      method: "POST", headers: headers(),
+      body: JSON.stringify({
+        model: S.chatModel,
+        messages: [{ role: "system", content: systemPrompt() }, ...convo.messages.slice(-30)],
+        temperature: 0.9
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(typeof data.error === "string" ? data.error : res.status);
+    const raw = data.choices[0].message.content;
+    convo.messages.push({ role: "assistant", content: raw });
+    convo.updated = Date.now(); persist();
+    typing.remove();
+    if (cur !== convo) return; // user left this chat while waiting
+    const { body, scene } = splitScene(raw);
+    const bubble = addBubble("assistant", body, scene);
+    if (scene && S.autoImg) genImage(scene, bubble, bubble.querySelector(".imgbtn"));
+  } catch (e) {
+    typing.remove();
+    addBubble("assistant", "⚠️ Error: " + e.message);
+  }
+  $("sendBtn").disabled = false;
+}
+
+// ---------- Scene images ----------
+async function genImage(scene, bubble, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Generating…"; }
+  try {
+    const res = await fetch(API + "/image/edit", {
+      method: "POST", headers: headers(),
+      body: JSON.stringify({
+        model: S.imgModel,
+        image: cur.refImage.split(",")[1],
+        prompt: `Keep this exact character's face and look. Place them in this scene: ${scene}`
+      })
+    });
+    if (!res.ok) throw new Error((await res.text()).slice(0, 200));
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(await res.blob());
+    bubble.appendChild(img);
+    if (btn) btn.remove();
+    scrollDown();
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = "Retry image"; }
+    alert("Image failed: " + e.message);
+  }
+}
+
+// ---------- Start ----------
+$("input").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+history.replaceState({ v: "home" }, "");
+show("home"); renderHome();
+if (!S.apiKey) openSettings();
+</script>
+</body>
+</html>
